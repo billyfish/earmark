@@ -44,6 +44,13 @@
 
 #define MEA_Previewer (ME_Dummy + 8)
 
+/*
+ * BOOL: Whether the in-app viewer should update automatically
+ * as the Markdown is edited. This only has an effect when
+ * MEA_Previewer is MEV_MDEditor_Preview_Internal.
+ */
+#define MEA_LiveUpdate (ME_Dummy + 9)
+
 
 /*************************/
 /******** METHODS ********/
@@ -59,6 +66,14 @@
 
 
 #define MEM_MDEditor_ReplaceText (ME_Dummy + 4)
+
+
+/* Called periodically by a timer whilst live updating is on */
+#define MEM_MDEditor_LiveUpdate (ME_Dummy + 5)
+
+
+/* Internal: notes that the text may have changed since the last live update */
+#define MEM_MDEditor_MarkChanged (ME_Dummy + 6)
 
 
 
@@ -107,7 +122,6 @@
 
 #define MEV_MDEditor_Preview_Internal (ME_Dummy + 20)
 
-#define MEV_MDEditor_Preview_Internal_Live (ME_Dummy + 21)
 
 /*************************/
 /***** API FUNCTIONS *****/

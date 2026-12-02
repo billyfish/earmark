@@ -408,7 +408,7 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 	Object *menu_toolbar_2_rows_p = NULL;
 	Object *menu_toolbar_3_rows_p = NULL;
 	
-	Object *menu_viewer_app_live_p = NULL;
+	Object *menu_viewer_live_update_p = NULL;
 	Object *menu_viewer_app_p = NULL;
 	Object *menu_viewer_external_p = NULL;
 		
@@ -852,7 +852,7 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							MUIA_Menuitem_Title, "OS4 Launch Handler",
 							MUIA_Menuitem_Image, NULL,
 							MUIA_Menuitem_Checkit, TRUE,
-							MUIA_Menuitem_Exclude, 2 | 4,
+							MUIA_Menuitem_Exclude, 2,
 							MUIA_Menuitem_Toggle, TRUE,
 							MUIA_Menuitem_Checked, TRUE,
 							MUIA_Menuitem_FreeImage, FALSE,
@@ -862,21 +862,26 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							MUIA_Menuitem_Title, "In-app preview",
 							MUIA_Menuitem_Image, NULL,
 							MUIA_Menuitem_Checkit, TRUE,
-							MUIA_Menuitem_Exclude, 1 | 4,
+							MUIA_Menuitem_Exclude, 1,
 							MUIA_Menuitem_Toggle, TRUE,
 							MUIA_Menuitem_Checked, FALSE,							
 							MUIA_Menuitem_FreeImage, FALSE,
 						TAG_DONE),
 												
-						MUIA_Family_Child, menu_viewer_app_live_p = IMUIMaster -> MUI_NewObject (MUIC_Menuitem,
-							MUIA_Menuitem_Title, "In-app live preview",
+						MUIA_Family_Child, IMUIMaster -> MUI_NewObject (MUIC_Menuitem,
+							MUIA_Menuitem_Title, NM_BARLABEL,
+						TAG_DONE),
+
+						/* Only applies to the in-app preview so it starts disabled */
+						MUIA_Family_Child, menu_viewer_live_update_p = IMUIMaster -> MUI_NewObject (MUIC_Menuitem,
+							MUIA_Menuitem_Title, "Live update",
 							MUIA_Menuitem_Image, NULL,
 							MUIA_Menuitem_Checkit, TRUE,
-							MUIA_Menuitem_Exclude, 1 | 2,						
 							MUIA_Menuitem_Toggle, TRUE,
-							MUIA_Menuitem_Checked, FALSE,						
+							MUIA_Menuitem_Checked, FALSE,
+							MUIA_Menuitem_Enabled, FALSE,
 							MUIA_Menuitem_FreeImage, FALSE,
-						TAG_DONE),	
+						TAG_DONE),
 						
 					TAG_DONE),
 					
@@ -1190,8 +1195,15 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 			IIntuition -> IDoMethod (menu_viewer_app_p, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
 				s_editor_p, 3, MUIM_Set, MEA_Previewer, MEV_MDEditor_Preview_Internal);
 
-			IIntuition -> IDoMethod (menu_viewer_app_live_p, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
-				s_editor_p, 3, MUIM_Set, MEA_Previewer, MEV_MDEditor_Preview_Internal_Live);
+			IIntuition -> IDoMethod (menu_viewer_external_p, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
+				menu_viewer_live_update_p, 3, MUIM_Set, MUIA_Menuitem_Enabled, FALSE);
+
+			IIntuition -> IDoMethod (menu_viewer_app_p, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
+				menu_viewer_live_update_p, 3, MUIM_Set, MUIA_Menuitem_Enabled, TRUE);
+
+			/* Live updating can be switched on and off independently of the choice of viewer */
+			IIntuition -> IDoMethod (menu_viewer_live_update_p, MUIM_Notify, MUIA_Menuitem_Checked, MUIV_EveryTime,
+				s_editor_p, 3, MUIM_Set, MEA_LiveUpdate, MUIV_TriggerValue);
 				
 			IIntuition -> UnlockPubScreen (NULL, screen_p);
 

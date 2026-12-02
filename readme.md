@@ -123,11 +123,16 @@ are however some exceptions:
  * **View - Toolbar rows**: This submenu allows you to specify the number
  of rows that the toolbar will use. This can be useful if you find that the
  window is too wide for your display.
- * **View - Internal**: This menuitem can be toggled on and off. If it is on, 
- then the preview pane in the right-hand area of the application will be used
- to display the HTML that is generated from the Markdown source. If this is off,
- then the OS Launch Handler will be used instead where you can choose a 
- fully-fledged browser to use.
+ * **View - Viewer**: This submenu chooses how the generated HTML is shown.
+    * *OS4 Launch Handler*: The OS Launch Handler will be used where you can 
+    choose a fully-fledged browser to use.
+    * *In-app preview*: The preview pane in the right-hand area of the 
+    application will be used to display the HTML that is generated from the 
+    Markdown source when you click *Convert*.
+    * *Live update*: This can be toggled on and off and is only available when 
+    *In-app preview* is selected. When it is on, the preview pane is updated 
+    automatically as you edit the Markdown. The file needs to have been saved 
+    at least once before the live updates will start.
 
 
 ## Future:

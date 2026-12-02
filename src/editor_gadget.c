@@ -45,6 +45,7 @@
 #include "prefs.h"
 
 #include "string_utils.h"
+#include "viewer_gadget.h"
 
 typedef struct MarkdownEditorData
 {
@@ -54,7 +55,35 @@ typedef struct MarkdownEditorData
 	STRPTR med_filename_s;
 	uint32 med_preview;
 	BOOL med_updating_flag;
+
+	/* Live updating of the in-app viewer */
+	BOOL med_live_update_flag;
+	BOOL med_setup_flag;
+	BOOL med_live_handler_added_flag;
+	struct MUI_InputHandlerNode med_live_handler;
+	STRPTR med_last_converted_text_s;
+
+	/* Set whenever there is a sign that the text may have been edited */
+	BOOL med_text_maybe_changed_flag;
+
+	/* The number of live update ticks since the text was last compared */
+	uint32 med_idle_ticks;
 } MarkdownEditorData;
+
+
+/*
+ * How often, in milliseconds, to check whether the text has changed 
+ * when live updating is on.
+ */
+#define LIVE_UPDATE_INTERVAL_MS (750)
+
+
+/*
+ * Some edits, such as a forward delete, don't give us any notification, so
+ * when there are no signs of change, still compare the whole text every
+ * this many live update ticks.
+ */
+#define LIVE_UPDATE_FALLBACK_TICKS (4)
 
 
 
@@ -74,6 +103,10 @@ static uint32 MarkdownEditor_Convert (Class *class_p, Object *editor_p);
 static uint32 MarkdownEditor_Load (Class *class_p, Object *editor_p);
 
 static uint32 MarkdownEditor_Save (Class *class_p, Object *editor_p, STRPTR filename_s);
+
+static uint32 MarkdownEditor_LiveUpdate (Class *class_p, Object *editor_p);
+
+static void UpdateLiveHandler (MarkdownEditorData *md_p, Object *editor_p);
 
 
 
@@ -152,20 +185,75 @@ static uint32 MarkdownEditorDispatcher (Class *class_p,  Object *object_p, Msg m
 								{
 									ShowWarning ("Conversion problem", "You need to save the Markdown file before you can convert it", "_Ok");
 								}
-								
-							/*
-								If we're using the live preview, let the text editor know that we've reacted
-								to this change and want to hear about any others.
-							*/
-							if (md_p -> med_preview == MEV_MDEditor_Preview_Internal_Live)
-								{
-									IIntuition -> SetAttrs (object_p, MUIA_TextEditor_ContentsChanged, FALSE, TAG_DONE);		
-								}
+
 
 							md_p -> med_updating_flag = FALSE;
 						}
 						
 					DB (KPRINTF ("%s %ld - MarkdownEditorDispatcher: exiting Convert updating = %s\n", __FILE__, __LINE__, md_p -> med_updating_flag ? "true" : "false"));
+				}
+				break;
+
+			case MEM_MDEditor_LiveUpdate:
+				res = MarkdownEditor_LiveUpdate (class_p, object_p);
+				break;
+
+			case MEM_MDEditor_MarkChanged:
+				{
+					MarkdownEditorData *md_p = INST_DATA (class_p, object_p);
+					md_p -> med_text_maybe_changed_flag = TRUE;
+				}
+				break;
+
+			/* Methods that can change the text */
+			case MUIM_TextEditor_ARexxCmd:
+			case MUIM_TextEditor_InsertText:
+			case MUIM_TextEditor_ClearText:
+			case MUIM_TextEditor_Replace:
+			case MUIM_DragDrop:
+				{
+					MarkdownEditorData *md_p = INST_DATA (class_p, object_p);
+					md_p -> med_text_maybe_changed_flag = TRUE;
+
+					res = IIntuition -> IDoSuperMethodA (class_p, object_p, msg_p);
+				}
+				break;
+
+			case MUIM_Setup:
+				res = IIntuition -> IDoSuperMethodA (class_p, object_p, msg_p);
+
+				if (res)
+					{
+						MarkdownEditorData *md_p = INST_DATA (class_p, object_p);
+
+						md_p -> med_setup_flag = TRUE;
+						UpdateLiveHandler (md_p, object_p);
+					}
+				break;
+
+			case MUIM_Cleanup:
+				{
+					MarkdownEditorData *md_p = INST_DATA (class_p, object_p);
+
+					/* The input handler must be removed whilst we still have access to the application */
+					md_p -> med_setup_flag = FALSE;
+					UpdateLiveHandler (md_p, object_p);
+
+					res = IIntuition -> IDoSuperMethodA (class_p, object_p, msg_p);
+				}
+				break;
+
+			case OM_DISPOSE:
+				{
+					MarkdownEditorData *md_p = INST_DATA (class_p, object_p);
+
+					if (md_p -> med_last_converted_text_s)
+						{
+							IExec -> FreeVec (md_p -> med_last_converted_text_s);
+							md_p -> med_last_converted_text_s = NULL;
+						}
+
+					res = IIntuition -> IDoSuperMethodA (class_p, object_p, msg_p);
 				}
 				break;
 
@@ -218,6 +306,31 @@ static uint32 MarkdownEditor_New (Class *class_p, Object *object_p, Msg msg_p)
 			md_p -> med_info_p = NULL;
 			md_p -> med_preview = MEV_MDEditor_Preview_External;
 			md_p -> med_updating_flag  = FALSE;
+
+			md_p -> med_live_update_flag = FALSE;
+			md_p -> med_setup_flag = FALSE;
+			md_p -> med_live_handler_added_flag = FALSE;
+			md_p -> med_last_converted_text_s = NULL;
+
+			md_p -> med_text_maybe_changed_flag = TRUE;
+			md_p -> med_idle_ticks = 0;
+
+			/*
+			 * Typing, deleting, undo, etc. move the cursor or change these
+			 * attributes, so use them as cheap signs that the text may have
+			 * changed rather than copying and comparing the whole text on every tick.
+			 */
+			IIntuition -> IDoMethod (md_editor_p, MUIM_Notify, MUIA_TextEditor_CursorX, MUIV_EveryTime, md_editor_p, 1, MEM_MDEditor_MarkChanged);
+			IIntuition -> IDoMethod (md_editor_p, MUIM_Notify, MUIA_TextEditor_CursorY, MUIV_EveryTime, md_editor_p, 1, MEM_MDEditor_MarkChanged);
+			IIntuition -> IDoMethod (md_editor_p, MUIM_Notify, MUIA_TextEditor_ContentsChanged, MUIV_EveryTime, md_editor_p, 1, MEM_MDEditor_MarkChanged);
+			IIntuition -> IDoMethod (md_editor_p, MUIM_Notify, MUIA_TextEditor_UndoAvailable, MUIV_EveryTime, md_editor_p, 1, MEM_MDEditor_MarkChanged);
+			IIntuition -> IDoMethod (md_editor_p, MUIM_Notify, MUIA_TextEditor_RedoAvailable, MUIV_EveryTime, md_editor_p, 1, MEM_MDEditor_MarkChanged);
+
+			memset (& (md_p -> med_live_handler), 0, sizeof (struct MUI_InputHandlerNode));
+			md_p -> med_live_handler.ihn_Object = md_editor_p;
+			md_p -> med_live_handler.ihn_Millis = LIVE_UPDATE_INTERVAL_MS;
+			md_p -> med_live_handler.ihn_Flags = MUIIHNF_TIMER;
+			md_p -> med_live_handler.ihn_Method = MEM_MDEditor_LiveUpdate;
 			 
 			DB (KPRINTF ("%s %ld - MarkdownEditor_New: Adding info obj\n", __FILE__, __LINE__));
 		}
@@ -241,6 +354,9 @@ static uint32 MarkdownEditor_Set (Class *class_p, Object *object_p, Msg msg_p)
 	struct TagItem *state_p = tags_p;
 	struct TagItem *tag_p;
 
+	/* Setting attributes such as the contents or our own editing attributes can change the text */
+	md_p -> med_text_maybe_changed_flag = TRUE;
+
 	/* Step through the tag list while there are still items in the list */
  	while ((tag_p = IUtility -> NextTagItem (&state_p)) != NULL)
 		{
@@ -263,6 +379,8 @@ static uint32 MarkdownEditor_Set (Class *class_p, Object *object_p, Msg msg_p)
 
 								IIntuition -> SetAttrs (md_p -> med_viewer_p, MUIA_ShowMe, show_flag, TAG_DONE);
 							}
+
+						UpdateLiveHandler (md_p, object_p);
 						break;
 						
 					case MEA_InfoGadget:
@@ -323,7 +441,7 @@ static uint32 MarkdownEditor_Set (Class *class_p, Object *object_p, Msg msg_p)
 									if (md_p -> med_filename_s)
 										{											
 											IExec -> FreeVec (md_p -> med_filename_s);											
-											md_p -> med_filename_s;
+											md_p -> med_filename_s = NULL;
 										}					
 								}	
 						}
@@ -332,64 +450,32 @@ static uint32 MarkdownEditor_Set (Class *class_p, Object *object_p, Msg msg_p)
 
  					case MEA_Previewer:
 						{
-							DB (KPRINTF ("%s %ld - ti_Tag: MEA_Previewer %lu\n", __FILE__, __LINE__, tag_data));							
+							DB (KPRINTF ("%s %ld - ti_Tag: MEA_Previewer %lu\n", __FILE__, __LINE__, tag_data));
 
-							if (md_p -> med_viewer_p)
+							if ((tag_data == MEV_MDEditor_Preview_External) || (tag_data == MEV_MDEditor_Preview_Internal))
 								{
-									switch (tag_data)
-										{	
-											case MEV_MDEditor_Preview_External:
-												{
-													IIntuition -> SetAttrs (md_p -> med_viewer_p, MUIA_ShowMe, FALSE, TAG_DONE);
+									md_p -> med_preview = tag_data;
 
-													if (md_p -> med_preview == MEV_MDEditor_Preview_Internal_Live)
-														{
-															DB (KPRINTF ("%s %ld - ti_Tag: MarkdownEditor_Set MEA_Previewer killing Notify", __FILE__, __LINE__));																														
-															IIntuition -> IDoMethod (object_p, MUIM_KillNotifyObj, MUIA_TextEditor_ContentsChanged, object_p);																														
-														}														
-
-													md_p -> med_preview = MEV_MDEditor_Preview_External;
-												}
-												break;
-
-											case MEV_MDEditor_Preview_Internal:
-												{
-													IIntuition -> SetAttrs (md_p -> med_viewer_p, MUIA_ShowMe, TRUE, TAG_DONE);
-
-													if (md_p -> med_preview == MEV_MDEditor_Preview_Internal_Live)
-														{
-															DB (KPRINTF ("%s %ld - ti_Tag: MarkdownEditor_Set MEA_Previewer killing Notify", __FILE__, __LINE__));															
-															IIntuition -> IDoMethod (object_p, MUIM_KillNotifyObj, MUIA_TextEditor_ContentsChanged, object_p);															
-														}		
-														
-													md_p -> med_preview = tag_data;																							
-												}
-												break;
-												
-											case MEV_MDEditor_Preview_Internal_Live:
-												{
-													IIntuition -> SetAttrs (md_p -> med_viewer_p, MUIA_ShowMe, TRUE, TAG_DONE);
-
-													if (md_p -> med_preview != MEV_MDEditor_Preview_Internal_Live)
-														{
-															DB (KPRINTF ("%s %ld - ti_Tag: MarkdownEditor_Set MEA_Previewer adding Notify", __FILE__, __LINE__));
-															IIntuition -> IDoMethod (object_p, MUIM_Notify, MUIA_TextEditor_ContentsChanged, MUIV_EveryTime, object_p, 1, MEM_MDEditor_Convert);
-														}	
-														
-													md_p -> med_preview = tag_data;
-												}
-												break;
-												
-												
-											default:
-												{
-													DB (KPRINTF ("%s %ld - ti_Tag: MEA_Previewer UNKNOWN:  %lu\n", __FILE__, __LINE__, tag_data));							
-												}	
-												break;	
+									if (md_p -> med_viewer_p)
+										{
+											IIntuition -> SetAttrs (md_p -> med_viewer_p, MUIA_ShowMe, (tag_data == MEV_MDEditor_Preview_Internal), TAG_DONE);
 										}
 
-								}					
+									UpdateLiveHandler (md_p, object_p);
+								}
+							else
+								{
+									DB (KPRINTF ("%s %ld - ti_Tag: MEA_Previewer UNKNOWN:  %lu\n", __FILE__, __LINE__, tag_data));
+								}
+						}
+						break;
 
+					case MEA_LiveUpdate:
+						{
+							DB (KPRINTF ("%s %ld - ti_Tag: MEA_LiveUpdate %lu\n", __FILE__, __LINE__, tag_data));
+
+							md_p -> med_live_update_flag = (tag_data != 0);
+							UpdateLiveHandler (md_p, object_p);
 						}
 						break;
 
@@ -759,7 +845,7 @@ static uint32 MarkdownEditor_Convert (Class *class_p, Object *editor_p)
 									
  									if (SaveFile (html_filename_s + prefix_length, html_s))
 										{
-											if ((md_p -> med_preview == MEV_MDEditor_Preview_Internal) || (md_p -> med_preview == MEV_MDEditor_Preview_Internal_Live))
+											if (md_p -> med_preview == MEV_MDEditor_Preview_Internal)
 												{
 													char *url_s = ConcatenateStrings ("file://", html_filename_s + prefix_length); 	/* skip past the "URL:" bit */
 													
@@ -767,6 +853,7 @@ static uint32 MarkdownEditor_Convert (Class *class_p, Object *editor_p)
 														{
 															//IIntuition -> SetAttrs (md_p -> med_viewer_p, MUIA_HTMLview_Contents, html_s, TAG_DONE);
 															DB (KPRINTF ("%s %ld - Viewing \"%s\"\n", __FILE__, __LINE__, url_s));
+															SetViewerImageDirectory (md_p -> med_filename_s);
 															IIntuition -> IDoMethod (md_p -> med_viewer_p, MUIM_HTMLview_GotoURL, url_s, NULL);
 															FreeCopiedString (url_s);
 														}
@@ -917,3 +1004,99 @@ static uint32 MarkdownEditor_Save (Class *class_p, Object *editor_p, STRPTR file
 	return res;
 }
 
+
+
+/*
+ * Add or remove the live update timer depending upon whether live updating 
+ * is wanted and whether we are currently able to do it.
+ */
+static void UpdateLiveHandler (MarkdownEditorData *md_p, Object *editor_p)
+{
+	const BOOL want_handler_flag = (md_p -> med_live_update_flag) && (md_p -> med_preview == MEV_MDEditor_Preview_Internal)
+		&& (md_p -> med_viewer_p != NULL) && (md_p -> med_setup_flag);
+
+	if (want_handler_flag && ! (md_p -> med_live_handler_added_flag))
+		{
+			/* Make sure that the first tick refreshes the viewer */
+			if (md_p -> med_last_converted_text_s)
+				{
+					IExec -> FreeVec (md_p -> med_last_converted_text_s);
+					md_p -> med_last_converted_text_s = NULL;
+				}
+
+			md_p -> med_text_maybe_changed_flag = TRUE;
+
+			DB (KPRINTF ("%s %ld - UpdateLiveHandler: adding live update handler\n", __FILE__, __LINE__));
+			IIntuition -> IDoMethod (_app (editor_p), MUIM_Application_AddInputHandler, & (md_p -> med_live_handler));
+			md_p -> med_live_handler_added_flag = TRUE;
+		}
+	else if (!want_handler_flag && (md_p -> med_live_handler_added_flag))
+		{
+			DB (KPRINTF ("%s %ld - UpdateLiveHandler: removing live update handler\n", __FILE__, __LINE__));
+			IIntuition -> IDoMethod (_app (editor_p), MUIM_Application_RemInputHandler, & (md_p -> med_live_handler));
+			md_p -> med_live_handler_added_flag = FALSE;
+		}
+}
+
+
+/*
+ * Called by the live update timer. If the text has changed since the last 
+ * live update, regenerate the HTML and refresh the viewer.
+ */
+static uint32 MarkdownEditor_LiveUpdate (Class *class_p, Object *editor_p)
+{
+	uint32 res = 0;
+	MarkdownEditorData *md_p = INST_DATA (class_p, editor_p);
+
+	/* 
+	 * The HTML is written alongside the Markdown file, so we can't do anything 
+	 * until it has been saved. We don't want to pop up a file requester whilst 
+	 * the user is typing.
+	 */
+	if ((md_p -> med_filename_s) && ! (md_p -> med_updating_flag))
+		{
+			STRPTR text_s = NULL;
+
+			/* Only copy and compare the whole text if it may have changed, or as an occasional fallback */
+			if (md_p -> med_text_maybe_changed_flag)
+				{
+					md_p -> med_text_maybe_changed_flag = FALSE;
+					md_p -> med_idle_ticks = 0;
+					text_s = (STRPTR) IIntuition -> IDoMethod (editor_p, MUIM_TextEditor_ExportText);
+				}
+			else if (++ (md_p -> med_idle_ticks) >= LIVE_UPDATE_FALLBACK_TICKS)
+				{
+					md_p -> med_idle_ticks = 0;
+					text_s = (STRPTR) IIntuition -> IDoMethod (editor_p, MUIM_TextEditor_ExportText);
+				}
+
+			if (text_s)
+				{
+					if ((md_p -> med_last_converted_text_s == NULL) || (strcmp (text_s, md_p -> med_last_converted_text_s) != 0))
+						{
+							DB (KPRINTF ("%s %ld - MarkdownEditor_LiveUpdate: text changed, updating viewer\n", __FILE__, __LINE__));
+
+							/*
+							 * Store the text before converting so that if the conversion fails,
+							 * we don't keep retrying (and showing errors) until the text changes again.
+							 */
+							if (md_p -> med_last_converted_text_s)
+								{
+									IExec -> FreeVec (md_p -> med_last_converted_text_s);
+								}
+
+							md_p -> med_last_converted_text_s = text_s;
+							text_s = NULL;
+
+							res = IIntuition -> IDoMethod (editor_p, MEM_MDEditor_Convert);
+						}
+
+					if (text_s)
+						{
+							IExec -> FreeVec (text_s);
+						}
+				}
+		}
+
+	return res;
+}
