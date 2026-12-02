@@ -2,7 +2,7 @@ Short:        Edit and view Markdown documents
 Uploader:     tyrrell.simon@gmail.com (Simon Tyrrell)  
 Author:       tyrrell.simon@gmail.com (Simon Tyrrell), Martin Mitas  
 Type:         text/edit  
-Version:      1.2
+Version:      1.3
 Architecture: ppc-amigaos >= 4.1  
 Distribution: Aminet  
 Requires: dev/mui/MCC_TextEditor, dev/mui/MCC_BetterString, dev/mui/MCC_TheBar
@@ -150,6 +150,21 @@ are however some exceptions:
 Any other ideas are welcome. :-)
 
 ## Changes
+
+### 1.3 - (02/12/2026)
+ * Images are now shown in the in-app viewer. Relative image paths are 
+ found from the directory of the Markdown file.
+ * Remote images are downloaded using curl and cached in T:Earmark/images 
+ so they are only fetched once.
+ * Added the *Live update* option to the *View - Viewer* menu. When it is 
+ on, the in-app viewer updates automatically as you edit the Markdown. 
+ This replaces the separate in-app live preview viewer choice.
+ * The in-app viewer keeps its scroll position when the page is updated.
+ * BUGFIX: The live preview was clearing the *Changed* tick in the 
+ information bar even though the file had not been saved.
+ * BUGFIX: Live preview of an unsaved file could open a file requester 
+ whilst typing.
+
 
 ### 1.2 - (28/07/2021)
  * Added the option to use the application HTML viewer window to display the 
