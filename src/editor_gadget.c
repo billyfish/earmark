@@ -56,6 +56,9 @@ typedef struct MarkdownEditorData
 	uint32 med_preview;
 	BOOL med_updating_flag;
 
+	/* Set whilst a live update is converting so that errors don't pop up on every edit */
+	BOOL med_quiet_flag;
+
 	/* Live updating of the in-app viewer */
 	BOOL med_live_update_flag;
 	BOOL med_setup_flag;
@@ -107,6 +110,8 @@ static uint32 MarkdownEditor_Save (Class *class_p, Object *editor_p, STRPTR file
 static uint32 MarkdownEditor_LiveUpdate (Class *class_p, Object *editor_p);
 
 static void UpdateLiveHandler (MarkdownEditorData *md_p, Object *editor_p);
+
+static void ResetLiveUpdate (MarkdownEditorData *md_p);
 
 
 
@@ -253,6 +258,12 @@ static uint32 MarkdownEditorDispatcher (Class *class_p,  Object *object_p, Msg m
 							md_p -> med_last_converted_text_s = NULL;
 						}
 
+					if (md_p -> med_filename_s)
+						{
+							IExec -> FreeVec (md_p -> med_filename_s);
+							md_p -> med_filename_s = NULL;
+						}
+
 					res = IIntuition -> IDoSuperMethodA (class_p, object_p, msg_p);
 				}
 				break;
@@ -306,6 +317,7 @@ static uint32 MarkdownEditor_New (Class *class_p, Object *object_p, Msg msg_p)
 			md_p -> med_info_p = NULL;
 			md_p -> med_preview = MEV_MDEditor_Preview_External;
 			md_p -> med_updating_flag  = FALSE;
+			md_p -> med_quiet_flag = FALSE;
 
 			md_p -> med_live_update_flag = FALSE;
 			md_p -> med_setup_flag = FALSE;
@@ -333,12 +345,6 @@ static uint32 MarkdownEditor_New (Class *class_p, Object *object_p, Msg msg_p)
 			md_p -> med_live_handler.ihn_Method = MEM_MDEditor_LiveUpdate;
 			 
 			DB (KPRINTF ("%s %ld - MarkdownEditor_New: Adding info obj\n", __FILE__, __LINE__));
-		}
-	else
-		{
-			/* invoke OM_DISPOSE on *our* class! */
-			IIntuition->ICoerceMethod (class_p, md_editor_p, OM_DISPOSE);
-			md_editor_p = NULL;
 		}
 
 	return ((uint32) md_editor_p);
@@ -427,6 +433,7 @@ static uint32 MarkdownEditor_Set (Class *class_p, Object *object_p, Msg msg_p)
 												
 													md_p -> med_filename_s = new_filename_s;												
 													UpdateWindowActiveFilename (md_p -> med_filename_s);	
+													ResetLiveUpdate (md_p);
 												}
 											else
 												{
@@ -887,14 +894,20 @@ static uint32 MarkdownEditor_Convert (Class *class_p, Object *editor_p)
 														
 													if (!success_flag)
 														{
-															ShowWarning ("View Error", "Failed to open browser to view converted file", "_Ok");
+															if (! (md_p -> med_quiet_flag))
+																{
+																	ShowWarning ("View Error", "Failed to open browser to view converted file", "_Ok");
+																}
 														}												
 
 												}		/* if (use_launch_handler_flag) */
 										}
 									else
 										{
-											ShowError ("Conversion Error", "Failed to save converted HTML file", "_Ok");
+											if (! (md_p -> med_quiet_flag))
+												{
+													ShowError ("Conversion Error", "Failed to save converted HTML file", "_Ok");
+												}
 										}
 										
 									IExec -> FreeVec (html_filename_s);	
@@ -905,7 +918,10 @@ static uint32 MarkdownEditor_Convert (Class *class_p, Object *editor_p)
 				}	
 			else
 				{
-					ShowError ("Conversion Error", "Failed to convert Markdown to HTML", "_Ok");
+					if (! (md_p -> med_quiet_flag))
+						{
+							ShowError ("Conversion Error", "Failed to convert Markdown to HTML", "_Ok");
+						}
 				}	
 			
 			IExec -> FreeVec (text_s);
@@ -974,8 +990,9 @@ static uint32 MarkdownEditor_Save (Class *class_p, Object *editor_p, STRPTR file
 											
 											changed_filename_flag = TRUE;
 										}
-									else
+									else if (filename_s != md_p -> med_filename_s)
 										{
+											/* Same name but a different copy of it, e.g. from the file requester */
 											IExec -> FreeVec (filename_s);	
 										}
 								}
@@ -985,10 +1002,14 @@ static uint32 MarkdownEditor_Save (Class *class_p, Object *editor_p, STRPTR file
 									md_p -> med_filename_s = filename_s;
 									changed_filename_flag = TRUE;
 								}
+
+							/* The filename is now owned by md_p -> med_filename_s or has been freed */
+							filename_s = NULL;
 								
 							if (changed_filename_flag)
 								{
 									UpdateWindowActiveFilename (md_p -> med_filename_s);
+									ResetLiveUpdate (md_p);
 								}	
 								
 																
@@ -997,6 +1018,14 @@ static uint32 MarkdownEditor_Save (Class *class_p, Object *editor_p, STRPTR file
 									IIntuition -> SetAttrs (md_p -> med_info_p, IGA_Changed, FALSE, TAG_DONE);	
 								}
 						}
+
+					IExec -> FreeVec (text_s);
+				}
+
+			/* If the save failed, free a filename from the file requester */
+			if (filename_s && (filename_s != md_p -> med_filename_s))
+				{
+					IExec -> FreeVec (filename_s);
 				}
 			
 		}
@@ -1018,13 +1047,7 @@ static void UpdateLiveHandler (MarkdownEditorData *md_p, Object *editor_p)
 	if (want_handler_flag && ! (md_p -> med_live_handler_added_flag))
 		{
 			/* Make sure that the first tick refreshes the viewer */
-			if (md_p -> med_last_converted_text_s)
-				{
-					IExec -> FreeVec (md_p -> med_last_converted_text_s);
-					md_p -> med_last_converted_text_s = NULL;
-				}
-
-			md_p -> med_text_maybe_changed_flag = TRUE;
+			ResetLiveUpdate (md_p);
 
 			DB (KPRINTF ("%s %ld - UpdateLiveHandler: adding live update handler\n", __FILE__, __LINE__));
 			IIntuition -> IDoMethod (_app (editor_p), MUIM_Application_AddInputHandler, & (md_p -> med_live_handler));
@@ -1088,7 +1111,9 @@ static uint32 MarkdownEditor_LiveUpdate (Class *class_p, Object *editor_p)
 							md_p -> med_last_converted_text_s = text_s;
 							text_s = NULL;
 
+							md_p -> med_quiet_flag = TRUE;
 							res = IIntuition -> IDoMethod (editor_p, MEM_MDEditor_Convert);
+							md_p -> med_quiet_flag = FALSE;
 						}
 
 					if (text_s)
@@ -1099,4 +1124,21 @@ static uint32 MarkdownEditor_LiveUpdate (Class *class_p, Object *editor_p)
 		}
 
 	return res;
+}
+
+
+
+/*
+ * Make the next live update tick regenerate the HTML even if the text
+ * hasn't changed, e.g. because it is now being written to a new file.
+ */
+static void ResetLiveUpdate (MarkdownEditorData *md_p)
+{
+	if (md_p -> med_last_converted_text_s)
+		{
+			IExec -> FreeVec (md_p -> med_last_converted_text_s);
+			md_p -> med_last_converted_text_s = NULL;
+		}
+
+	md_p -> med_text_maybe_changed_flag = TRUE;
 }

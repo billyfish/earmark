@@ -819,7 +819,6 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							MUIA_Menuitem_FreeImage, FALSE,
 							MUIA_Menuitem_Checkit, TRUE,
 							MUIA_Menuitem_Exclude, 2 | 4,
-							MUIA_Menuitem_Toggle, TRUE,
 							MUIA_Menuitem_Checked, TRUE,
 						TAG_DONE),
 						
@@ -829,7 +828,6 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							MUIA_Menuitem_FreeImage, FALSE,
 							MUIA_Menuitem_Checkit, TRUE,
 							MUIA_Menuitem_Exclude, 1 | 4,
-							MUIA_Menuitem_Toggle, TRUE,
 							MUIA_Menuitem_Checked, FALSE,
 						TAG_DONE),
 												
@@ -839,7 +837,6 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							MUIA_Menuitem_FreeImage, FALSE,
 							MUIA_Menuitem_Checkit, TRUE,
 							MUIA_Menuitem_Exclude, 1 | 2,
-							MUIA_Menuitem_Toggle, TRUE,
 							MUIA_Menuitem_Checked, FALSE,
 						TAG_DONE),	
 						
@@ -853,7 +850,6 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							MUIA_Menuitem_Image, NULL,
 							MUIA_Menuitem_Checkit, TRUE,
 							MUIA_Menuitem_Exclude, 2,
-							MUIA_Menuitem_Toggle, TRUE,
 							MUIA_Menuitem_Checked, TRUE,
 							MUIA_Menuitem_FreeImage, FALSE,
 						TAG_DONE),
@@ -863,7 +859,6 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							MUIA_Menuitem_Image, NULL,
 							MUIA_Menuitem_Checkit, TRUE,
 							MUIA_Menuitem_Exclude, 1,
-							MUIA_Menuitem_Toggle, TRUE,
 							MUIA_Menuitem_Checked, FALSE,							
 							MUIA_Menuitem_FreeImage, FALSE,
 						TAG_DONE),
