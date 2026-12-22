@@ -860,7 +860,7 @@ static uint32 MarkdownEditor_Convert (Class *class_p, Object *editor_p)
 														{
 															//IIntuition -> SetAttrs (md_p -> med_viewer_p, MUIA_HTMLview_Contents, html_s, TAG_DONE);
 															DB (KPRINTF ("%s %ld - Viewing \"%s\"\n", __FILE__, __LINE__, url_s));
-															SetViewerImageDirectory (md_p -> med_filename_s);
+											//				SetViewerImageDirectory (md_p -> med_filename_s);
 															IIntuition -> IDoMethod (md_p -> med_viewer_p, MUIM_HTMLview_GotoURL, url_s, NULL);
 															FreeCopiedString (url_s);
 														}

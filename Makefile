@@ -35,10 +35,11 @@ SRCS = \
 	settings_gadget.c \
 	string_utils.c \
 	table_editor.c \
-	viewer_gadget.c \
+	DocView.c \
 	entity.c \
 	md4c.c \
 	md4c-html.c \
+#	viewer_gadget.c 
 	
 DIR_OBJS = build/$(BUILD)
 
@@ -47,6 +48,8 @@ DIR_OBJS = build/$(BUILD)
 OBJS = $(patsubst %.c, $(DIR_OBJS)/%.o, $(SRCS))
 
 #LIBS = /SDK/local/newlib/lib/libcurl.a
+
+AMIJANSSON_HOME = Projects:jansson-amiga/jansson_library
 
 
 ###################################################################
@@ -58,7 +61,7 @@ OBJS = $(patsubst %.c, $(DIR_OBJS)/%.o, $(SRCS))
 CC := gcc:bin/gcc
 MAKEDEPEND := gcc -MM -MF
 
-INCPATH := -I SDK:MUI/C/Include -Iinclude -Imd4c/src -ISDK:include/include_h/jansson -I SDK:local/common/include
+INCPATH := -I SDK:MUI/C/Include -Iinclude -Imd4c/src -I SDK:local/common/include -I$(AMIJANSSON_HOME)/include -I$(AMIJANSSON_HOME)/include/jansson
 
 CFLAGS := $(INCPATH)  -Werror -Wwrite-strings -Wextra -Wshadow  -DAMIGA=1 
 

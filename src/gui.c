@@ -37,7 +37,10 @@
 
 #include "gui.h"
 #include "editor_gadget.h"
-#include "viewer_gadget.h"
+//#include "viewer_gadget.h"
+
+#include "DocView.h"
+
 #include "settings_gadget.h"
 #include "image_editor.h"
 #include "table_editor.h"
@@ -52,6 +55,8 @@
 #include "prefs.h"
 
 #include "string_utils.h"
+
+
 
 #define GUI_DEBUG
 
@@ -172,13 +177,13 @@ BOOL CreateMUIInterface (MDPrefs *prefs_p, CONST CONST_STRPTR markdown_file_s)
 																														
 															DB (KPRINTF ("%s %ld - Inited Info Gadget\n", __FILE__, __LINE__));
 																												
-															viewer_gadget_class_p = InitMarkdownViewerClass ();
+															viewer_gadget_class_p = DocView_Create (); // InitMarkdownViewerClass ();
 		
 															if (viewer_gadget_class_p)
 																{
-																	struct Hook *hook_p = IExec -> AllocSysObjectTags (ASOT_HOOK, ASOHOOK_Entry, LoadHtmlImage, TAG_DONE);	
+																	struct Hook *hook_p = NULL; // IExec -> AllocSysObjectTags (ASOT_HOOK, ASOHOOK_Entry, LoadHtmlImage, TAG_DONE);	
 
-																	if (hook_p)
+																	if (1 /* hook_p */)
 																		{
 																			APTR app_p;
 																														
@@ -255,12 +260,15 @@ BOOL CreateMUIInterface (MDPrefs *prefs_p, CONST CONST_STRPTR markdown_file_s)
 																					ShowError ("Launch Error", "Failed to create the user interface:\n Could not start the application", "_Ok");
 																				}																				
 																				
-																			IExec ->FreeSysObject (ASOT_HOOK, hook_p);
+																			if (hook_p)
+																				{
+																					IExec ->FreeSysObject (ASOT_HOOK, hook_p);
+																				}
 																		}		/* if (hook_p) */
 
 																	
-																		
-																	FreeMarkdownViewerClass (viewer_gadget_class_p);		
+																	DocView_Delete ();	
+																	//FreeMarkdownViewerClass (viewer_gadget_class_p);		
 																}		/* if (viewer_gadget_class_p) */
 															else
 																{
@@ -933,7 +941,7 @@ static APTR CreateGUIObjects (struct MUI_CustomClass *editor_class_p, struct MUI
 							TAG_DONE),
 						
 							MUIA_Group_Child, s_viewer_p = IIntuition -> NewObject (viewer_class_p -> mcc_Class, NULL,
-								MUIA_HTMLview_ImageLoadHook, hook_p,
+								//MUIA_HTMLview_ImageLoadHook, hook_p,
 								ImageButtonFrame,
 								MUIA_FillArea, FALSE,
 								MUIA_ShortHelp, (uint32) "The generated HTML",

@@ -22,10 +22,8 @@
 #include <proto/icon.h>
 #include <proto/asl.h>
 #include <proto/requester.h>
-
+#include <proto/datatypes.h>
 #include <proto/amijansson.h>
-
-#include <proto/oo.h>
 
 
 #define ALLOCATE_GLOBALS
@@ -84,8 +82,8 @@ struct ClassLibrary *BitMapBase = NULL;
 struct Library *IconBase = NULL;
 struct IconIFace *IIcon = NULL;
 
-struct Library *OOBase = NULL;
-struct OOIFace *IOO = NULL;
+struct Library *DataTypesBase = NULL;
+struct DataTypesIFace *IDataTypes = NULL;
 
 
 static BPTR s_current_dir_p = ZERO;
@@ -116,11 +114,12 @@ static BOOL OpenLibs (void)
 																		{															
 																			if (OpenLib (&IconBase, "icon.library", 53L, (struct Interface **) &IIcon, "main", 1))
 																				{		
-																					if (OpenLib (&OOBase, "oo.library", 1L, (struct Interface **) &IOO, "main", 1))
-																						{
+																					if (OpenLib (&DataTypesBase, "datatypes.library", 53L, (struct Interface **) &IDataTypes, "main", 1))
+																						{																		
 																							return TRUE;
 																						}
-																					CloseLib (OOBase, (struct Interface *) IOO);
+																						
+																					CloseLib (IconBase, (struct Interface *) IIcon);
 																				}
 																			IIntuition -> CloseClass (BitMapBase);
 																		}
@@ -149,7 +148,7 @@ static BOOL OpenLibs (void)
 
 static void CloseLibs (void)
 {
-	CloseLib (OOBase, (struct Interface *) IOO);
+	CloseLib (DataTypesBase, (struct Interface *) IDataTypes);
 	CloseLib (IconBase, (struct Interface *) IIcon);
 	IIntuition -> CloseClass (BitMapBase);
 	CloseLib (RequesterBase, (struct Interface *) IRequester);
