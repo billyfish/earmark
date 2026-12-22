@@ -22,7 +22,7 @@
 #include <proto/icon.h>
 #include <proto/asl.h>
 #include <proto/requester.h>
-
+#include <proto/datatypes.h>
 #include <proto/amijansson.h>
 
 
@@ -82,6 +82,9 @@ struct ClassLibrary *BitMapBase = NULL;
 struct Library *IconBase = NULL;
 struct IconIFace *IIcon = NULL;
 
+struct Library *DataTypesBase = NULL;
+struct DataTypesIFace *IDataTypes = NULL;
+
 
 static BPTR s_current_dir_p = ZERO;
 
@@ -111,7 +114,12 @@ static BOOL OpenLibs (void)
 																		{															
 																			if (OpenLib (&IconBase, "icon.library", 53L, (struct Interface **) &IIcon, "main", 1))
 																				{		
-																					return TRUE;
+																					if (OpenLib (&DataTypesBase, "datatypes.library", 53L, (struct Interface **) &IDataTypes, "main", 1))
+																						{																		
+																							return TRUE;
+																						}
+																						
+																					CloseLib (IconBase, (struct Interface *) IIcon);
 																				}
 																			IIntuition -> CloseClass (BitMapBase);
 																		}
@@ -140,6 +148,7 @@ static BOOL OpenLibs (void)
 
 static void CloseLibs (void)
 {
+	CloseLib (DataTypesBase, (struct Interface *) IDataTypes);
 	CloseLib (IconBase, (struct Interface *) IIcon);
 	IIntuition -> CloseClass (BitMapBase);
 	CloseLib (RequesterBase, (struct Interface *) IRequester);

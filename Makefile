@@ -35,10 +35,11 @@ SRCS = \
 	settings_gadget.c \
 	string_utils.c \
 	table_editor.c \
-	viewer_gadget.c \
+	DocView.c \
 	entity.c \
 	md4c.c \
 	md4c-html.c \
+#	viewer_gadget.c 
 	
 DIR_OBJS = build/$(BUILD)
 

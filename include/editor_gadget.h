@@ -122,6 +122,7 @@
 
 #define MEV_MDEditor_Preview_Internal (ME_Dummy + 20)
 
+#define MEV_MDEditor_Preview_InternalDatatype (ME_Dummy + 21)
 
 /*************************/
 /***** API FUNCTIONS *****/
