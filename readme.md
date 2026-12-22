@@ -164,6 +164,17 @@ Any other ideas are welcome. :-)
  information bar even though the file had not been saved.
  * BUGFIX: Live preview of an unsaved file could open a file requester 
  whilst typing.
+ * BUGFIX: Saving a file to its existing name could crash the program.
+ * BUGFIX: Live update no longer shows an error requester on every edit 
+ when the HTML file can't be written.
+ * BUGFIX: After *Save As*, live update now shows the HTML for the new 
+ file straight away.
+ * BUGFIX: The in-app viewer no longer jumps back to its old scroll 
+ position if you scroll whilst the page is reloading.
+ * BUGFIX: Remote image URLs containing [ or ] now download, and an 
+ unreachable image server no longer stalls the viewer.
+ * BUGFIX: Choosing an already ticked toolbar or viewer menu item no 
+ longer leaves none of the items ticked.
 
 
 ### 1.2 - (28/07/2021)

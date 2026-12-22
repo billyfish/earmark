@@ -43,6 +43,9 @@ typedef struct MarkdownViewerData
 	BOOL mvd_restore_handler_added_flag;
 	uint32 mvd_restore_top;
 	uint32 mvd_restore_ticks;
+
+	/* Set once the scroll position has been restored, after which any change is the user scrolling */
+	BOOL mvd_restore_reached_flag;
 	struct MUI_InputHandlerNode mvd_restore_handler;
 } MarkdownViewerData;
 
@@ -376,6 +379,7 @@ static uint32 MarkdownViewer_New (Class *class_p, Object *object_p, Msg msg_p)
 			md_p -> mvd_restore_handler_added_flag = FALSE;
 			md_p -> mvd_restore_top = 0;
 			md_p -> mvd_restore_ticks = 0;
+			md_p -> mvd_restore_reached_flag = FALSE;
 
 			memset (& (md_p -> mvd_restore_handler), 0, sizeof (struct MUI_InputHandlerNode));
 			md_p -> mvd_restore_handler.ihn_Object = md_viewer_p;
@@ -384,12 +388,6 @@ static uint32 MarkdownViewer_New (Class *class_p, Object *object_p, Msg msg_p)
 			md_p -> mvd_restore_handler.ihn_Method = MVM_MDViewer_RestoreScroll;
 
 			DB (KPRINTF ("%s %ld - MarkdownViewer_New: Adding info obj\n", __FILE__, __LINE__));
-		}
-	else
-		{
-			/* invoke OM_DISPOSE on *our* class! */
-			IIntuition->ICoerceMethod (class_p, md_viewer_p, OM_DISPOSE);
-			md_viewer_p = NULL;
 		}
 
 
@@ -459,6 +457,7 @@ static uint32 MarkdownViewer_GotoURL (Class *class_p, Object *object_p, Msg msg_
 
 			md_p -> mvd_restore_top = top;
 			md_p -> mvd_restore_ticks = 0;
+			md_p -> mvd_restore_reached_flag = FALSE;
 
 			IIntuition -> IDoMethod (_app (object_p), MUIM_Application_AddInputHandler, & (md_p -> mvd_restore_handler));
 			md_p -> mvd_restore_handler_added_flag = TRUE;
@@ -477,13 +476,23 @@ static uint32 MarkdownViewer_RestoreScroll (Class *class_p, Object *object_p)
 
 	if (IIntuition -> GetAttr (MUIA_Virtgroup_Top, object_p, &top))
 		{
-			if (top != md_p -> mvd_restore_top)
+			if (top == md_p -> mvd_restore_top)
+				{
+					md_p -> mvd_restore_reached_flag = TRUE;
+
+					if (md_p -> mvd_restore_ticks >= RESTORE_MIN_TICKS)
+						{
+							StopScrollRestore (md_p, object_p);
+						}
+				}
+			else if (md_p -> mvd_restore_reached_flag)
+				{
+					/* We got there and it has since moved, so the user has scrolled: leave them be */
+					StopScrollRestore (md_p, object_p);
+				}
+			else
 				{
 					IIntuition -> SetAttrs (object_p, MUIA_Virtgroup_Top, md_p -> mvd_restore_top, TAG_DONE);
-				}
-			else if (md_p -> mvd_restore_ticks >= RESTORE_MIN_TICKS)
-				{
-					StopScrollRestore (md_p, object_p);
 				}
 		}
 	else
@@ -1157,7 +1166,7 @@ static BOOL DownloadImage (CONST_STRPTR url_s, CONST_STRPTR dest_s)
 
 							if (quoted_temp_s)
 								{
-									STRPTR command_s = ConcatenateVarargsStrings ("curl -s -f -L -o ", quoted_temp_s, " ", safe_url_s, NULL);
+									STRPTR command_s = ConcatenateVarargsStrings ("curl -s -f -L -g --connect-timeout 10 --max-time 30 -o ", quoted_temp_s, " ", safe_url_s, NULL);
 
 									if (command_s)
 										{
