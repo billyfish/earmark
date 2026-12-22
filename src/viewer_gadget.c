@@ -233,7 +233,7 @@ uint32 LoadHtmlImage (struct Hook *hook_p, Object *obj_p, struct HTMLview_LoadMs
 	{
 		case HTMLview_Open:
 			{
-				CONST_STRPTR url_s = lmsg_p -> lm_Params.lm_Open.URL;
+				CONST_STRPTR url_s = NULL; // lmsg_p -> lm_Params.lm_Open.URL;
 				HTMLImage *image_p = NULL;
 
 				DB (KPRINTF ("%s %ld - LoadHtmlImage: opening \"%s\"\n", __FILE__, __LINE__, url_s ? url_s : "NULL"));
@@ -278,7 +278,7 @@ uint32 LoadHtmlImage (struct Hook *hook_p, Object *obj_p, struct HTMLview_LoadMs
 
 				if (image_p && (image_p -> hi_image_p))
 					{
-						int32 num_read = IDOS -> Read (image_p -> hi_image_p, lmsg_p -> lm_Params.lm_Read.Buffer, lmsg_p -> lm_Params.lm_Read.Size);
+						int32 num_read = 0; // IDOS -> Read (image_p -> hi_image_p, lmsg_p -> lm_Params.lm_Read.Buffer, lmsg_p -> lm_Params.lm_Read.Size);
 
 						ret = (num_read > 0) ? (uint32) num_read : 0;
 					}
@@ -1191,14 +1191,14 @@ static BOOL DownloadImage (CONST_STRPTR url_s, CONST_STRPTR dest_s)
 													else
 														{
 															/* Another loader may have finished downloading the same image first */
-															IDOS -> DeleteFile (temp_s);
+															IDOS -> Delete (temp_s);
 															success_flag = DoesFileExist (dest_s);
 														}
 												}
 											else
 												{
 													/* Don't leave a partial download in the cache */
-													IDOS -> DeleteFile (temp_s);
+													IDOS -> Delete (temp_s);
 												}
 
 											FreeCopiedString (command_s);
